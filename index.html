@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Управление ресурсами</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root {
+  --energy:     #BA7517;
+  --energy-bg:  #FAEEDA;
+  --energy-txt: #633806;
+  --focus:      #185FA5;
+  --focus-bg:   #E6F1FB;
+  --focus-txt:  #042C53;
+  --motiv:      #993C1D;
+  --motiv-bg:   #FAECE7;
+  --motiv-txt:  #4A1B0C;
+  --bg:         #f5f5f5;
+  --card:       #ffffff;
+  --text:       #111111;
+  --muted:      #6b7280;
+  --border:     #e5e7eb;
+  --radius:     14px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:    #1c1c1e;
+    --card:  #2c2c2e;
+    --text:  #f2f2f7;
+    --muted: #98989e;
+    --border:#3a3a3c;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; }
+body {
+  font-family: -apple-system, 'SF Pro Display', system-ui, sans-serif;
+  background: var(--tg-theme-bg-color, var(--bg));
+  color: var(--tg-theme-text-color, var(--text));
+  overscroll-behavior: none;
+}
+
+/* LAYOUT */
+#app { display: flex; flex-direction: column; height: 100dvh; }
+#scroll-area { flex: 1; overflow-y: auto; padding: 16px 16px 24px; }
+#bottom-nav {
+  display: flex; background: var(--tg-theme-bg-color, var(--card));
+  border-top: 1px solid var(--border);
+  padding-bottom: var(--safe-bottom);
+  flex-shrink: 0;
+}
+.nav-btn {
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  gap: 3px; padding: 10px 4px; background: none; border: none; cursor: pointer;
+  color: var(--muted); font-size: 10px; font-family: inherit;
+  transition: color .15s;
+}
+.nav-btn.active { color: var(--tg-theme-link-color, #185FA5); }
+.nav-btn svg { width: 22px; height: 22px; }
+
+/* HEADER */
+.header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+.header-title { font-size: 20px; font-weight: 700; }
+.header-date { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.power-badge {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 12px; padding: 10px 16px; text-align: center; min-width: 72px;
+}
+.power-num { font-size: 30px; font-weight: 800; line-height: 1; }
+.power-label { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+/* CARDS */
+.card { background: var(--card); border-radius: var(--radius); border: 1px solid var(--border); padding: 16px; }
+.section-label {
+  font-size: 11px; font-weight: 700; letter-spacing: .07em;
+  text-transform: uppercase; color: var(--muted); margin-bottom: 12px;
+}
+
+/* RESOURCE GRID */
+.resource-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+.res-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 14px 10px; text-align: center;
+}
+.res-label { font-size: 12px; font-weight: 600; margin: 8px 0 10px; }
+
+/* SVG GAUGE */
+.gauge-wrap { display: flex; justify-content: center; }
+
+/* SLIDERS */
+input[type=range] {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 4px; border-radius: 2px;
+  background: var(--border); outline: none; cursor: pointer;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 18px; height: 18px;
+  border-radius: 50%; background: var(--thumb-color, #BA7517);
+  border: 2px solid var(--card); box-shadow: 0 1px 4px rgba(0,0,0,.2);
+}
+.slider-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+/* TRIAD */
+.triad-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 0; border-bottom: 1px solid var(--border);
+}
+.triad-item:last-child { border-bottom: none; padding-bottom: 0; }
+.triad-icon {
+  width: 36px; height: 36px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px; flex-shrink: 0;
+}
+.triad-body { flex: 1; min-width: 0; }
+.triad-name { font-size: 13px; font-weight: 600; }
+.triad-desc { font-size: 11px; color: var(--muted); margin-bottom: 5px; }
+.triad-val { font-size: 18px; font-weight: 800; flex-shrink: 0; min-width: 24px; text-align: right; }
+
+/* SAVE BUTTON */
+.save-btn {
+  width: 100%; padding: 14px; border-radius: 12px; border: none;
+  font-size: 15px; font-weight: 700; cursor: pointer;
+  background: var(--tg-theme-button-color, #111);
+  color: var(--tg-theme-button-text-color, #fff);
+  transition: all .2s; margin-top: 20px;
+}
+.save-btn.saved { background: #dcfce7; color: #166534; }
+
+/* RPM */
+.info-box {
+  border-radius: 10px; padding: 12px 14px;
+  font-size: 13px; margin-bottom: 18px; line-height: 1.6;
+}
+.field-label { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+textarea, input[type=text] {
+  width: 100%; border: 1px solid var(--border); border-radius: 10px;
+  padding: 10px 12px; font-size: 14px; font-family: inherit;
+  background: var(--card); color: var(--text);
+  outline: none; resize: vertical; -webkit-appearance: none;
+}
+textarea:focus, input[type=text]:focus { border-color: #185FA5; }
+.rpm-field { margin-bottom: 16px; }
+.action-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.action-num {
+  width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; transition: all .2s;
+}
+.add-action-btn {
+  background: none; border: none; color: var(--muted);
+  font-size: 13px; cursor: pointer; padding: 4px 0; font-family: inherit;
+}
+
+/* ACTIVATORS */
+.weak-banner { border-radius: 10px; padding: 12px 14px; font-size: 13px; font-weight: 500; margin-bottom: 20px; }
+.act-section { margin-bottom: 24px; }
+.act-section-header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.act-section-title { font-size: 11px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+.act-badge { font-size: 10px; padding: 2px 8px; border-radius: 6px; }
+.act-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.act-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 12px; padding: 12px;
+}
+.act-card.highlighted { border-width: 1.5px; }
+.act-emoji { font-size: 20px; margin-bottom: 6px; }
+.act-title { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+.act-desc { font-size: 11px; color: var(--muted); line-height: 1.4; margin-bottom: 6px; }
+.act-time { font-size: 11px; font-weight: 700; }
+
+/* HISTORY */
+.chart-wrap { position: relative; width: 100%; height: 200px; margin-bottom: 20px; }
+canvas { display: block; width: 100% !important; height: 100% !important; }
+.avg-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin-bottom: 20px; }
+.avg-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; text-align: center; }
+.avg-label { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+.avg-num { font-size: 28px; font-weight: 800; }
+.avg-sub { font-size: 10px; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.legend-item { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+.legend-dot { width: 10px; height: 10px; border-radius: 2px; }
+
+/* HISTORY LOG */
+.log-list { display: flex; flex-direction: column; gap: 8px; }
+.log-row {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px 14px;
+  display: flex; justify-content: space-between; align-items: center;
+}
+.log-day { font-size: 13px; font-weight: 600; }
+.log-scores { display: flex; gap: 10px; }
+.log-score { font-size: 12px; font-weight: 700; }
+
+/* UTILS */
+.mt-16 { margin-top: 16px; }
+.hidden { display: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="scroll-area">
+
+    <!-- ── CHECKIN TAB ── -->
+    <div id="tab-checkin">
+      <div class="header">
+        <div>
+          <div class="header-title">Ресурсы</div>
+          <div class="header-date" id="today-date"></div>
+        </div>
+        <div class="power-badge">
+          <div class="power-num" id="power-num" style="color:#BA7517">7</div>
+          <div class="power-label">сила дня</div>
+        </div>
+      </div>
+
+      <div class="resource-grid">
+        <div class="res-card">
+          <div class="gauge-wrap"><svg id="gauge-energy" viewBox="0 0 76 76" width="76" height="76"></svg></div>
+          <div class="res-label">Энергия</div>
+          <input type="range" min="1" max="10" step="1" value="7" id="sl-energy" style="--thumb-color:var(--energy)">
+          <div class="slider-labels"><span>1</span><span>10</span></div>
+        </div>
+        <div class="res-card">
+          <div class="gauge-wrap"><svg id="gauge-focus" viewBox="0 0 76 76" width="76" height="76"></svg></div>
+          <div class="res-label">Внимание</div>
+          <input type="range" min="1" max="10" step="1" value="6" id="sl-focus" style="--thumb-color:var(--focus)">
+          <div class="slider-labels"><span>1</span><span>10</span></div>
+        </div>
+        <div class="res-card">
+          <div class="gauge-wrap"><svg id="gauge-motiv" viewBox="0 0 76 76" width="76" height="76"></svg></div>
+          <div class="res-label">Мотивация</div>
+          <input type="range" min="1" max="10" step="1" value="8" id="sl-motiv" style="--thumb-color:var(--motiv)">
+          <div class="slider-labels"><span>1</span><span>10</span></div>
+        </div>
+      </div>
+
+      <div class="card mt-16">
+        <div class="section-label">Триада состояния</div>
+        <div class="triad-item">
+          <div class="triad-icon" style="background:var(--energy-bg)">🏃</div>
+          <div class="triad-body">
+            <div class="triad-name">Физиология</div>
+            <div class="triad-desc">Тело, дыхание, осанка, движение</div>
+            <input type="range" min="1" max="10" step="1" value="6" id="tr-phys" style="--thumb-color:var(--energy)">
+          </div>
+          <div class="triad-val" id="tv-phys" style="color:var(--energy)">6</div>
+        </div>
+        <div class="triad-item">
+          <div class="triad-icon" style="background:var(--focus-bg)">🎯</div>
+          <div class="triad-body">
+            <div class="triad-name">Фокус</div>
+            <div class="triad-desc">На что направлено твоё внимание</div>
+            <input type="range" min="1" max="10" step="1" value="6" id="tr-focus" style="--thumb-color:var(--focus)">
+          </div>
+          <div class="triad-val" id="tv-focus" style="color:var(--focus)">6</div>
+        </div>
+        <div class="triad-item">
+          <div class="triad-icon" style="background:var(--motiv-bg)">💬</div>
+          <div class="triad-body">
+            <div class="triad-name">Язык & Смысл</div>
+            <div class="triad-desc">Внутренний диалог и убеждения</div>
+            <input type="range" min="1" max="10" step="1" value="7" id="tr-lang" style="--thumb-color:var(--motiv)">
+          </div>
+          <div class="triad-val" id="tv-lang" style="color:var(--motiv)">7</div>
+        </div>
+      </div>
+
+      <button class="save-btn" id="save-btn" onclick="saveCheckin()">Зафиксировать состояние</button>
+    </div>
+
+    <!-- ── RPM TAB ── -->
+    <div id="tab-rpm" class="hidden">
+      <div class="header-title" style="margin-bottom:16px">RPM Фокус</div>
+      <div class="info-box" style="background:var(--focus-bg);color:var(--focus-txt)">
+        <strong>RPM</strong> — Results, Purpose, Massive Action Plan. Метод Тони Роббинса для управления вниманием и фокусом.
+      </div>
+      <div class="rpm-field">
+        <div class="field-label" style="color:var(--focus-txt)">🎯 R — Результат</div>
+        <textarea id="rpm-result" placeholder="Что конкретно я хочу создать сегодня?" rows="2"></textarea>
+      </div>
+      <div class="rpm-field">
+        <div class="field-label" style="color:var(--motiv-txt)">❤️ P — Цель / Зачем</div>
+        <textarea id="rpm-purpose" placeholder="Почему это важно для меня прямо сейчас?" rows="2"></textarea>
+      </div>
+      <div class="rpm-field">
+        <div class="field-label" style="color:var(--energy-txt)">✅ M — Массивный план действий</div>
+        <div id="actions-list"></div>
+        <button class="add-action-btn" onclick="addAction()">+ добавить действие</button>
+      </div>
+    </div>
+
+    <!-- ── ACTIVATORS TAB ── -->
+    <div id="tab-activators" class="hidden">
+      <div class="header-title" style="margin-bottom:16px">Активаторы</div>
+      <div class="weak-banner" id="weak-banner"></div>
+
+      <div class="act-section" id="act-energy">
+        <div class="act-section-header">
+          <span class="act-section-title" style="color:var(--energy)">Энергия</span>
+          <span class="act-badge" id="badge-energy" style="background:var(--energy-bg);color:var(--energy-txt)"></span>
+        </div>
+        <div class="act-grid" id="grid-energy"></div>
+      </div>
+      <div class="act-section" id="act-focus">
+        <div class="act-section-header">
+          <span class="act-section-title" style="color:var(--focus)">Внимание</span>
+          <span class="act-badge" id="badge-focus" style="background:var(--focus-bg);color:var(--focus-txt)"></span>
+        </div>
+        <div class="act-grid" id="grid-focus"></div>
+      </div>
+      <div class="act-section" id="act-motiv">
+        <div class="act-section-header">
+          <span class="act-section-title" style="color:var(--motiv)">Мотивация</span>
+          <span class="act-badge" id="badge-motiv" style="background:var(--motiv-bg);color:var(--motiv-txt)"></span>
+        </div>
+        <div class="act-grid" id="grid-motiv"></div>
+      </div>
+    </div>
+
+    <!-- ── HISTORY TAB ── -->
+    <div id="tab-history" class="hidden">
+      <div class="header-title" style="margin-bottom:16px">История</div>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:var(--energy)"></div>Энергия</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--focus)"></div>Внимание</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--motiv)"></div>Мотивация</div>
+      </div>
+      <div class="chart-wrap"><canvas id="hist-chart"></canvas></div>
+      <div class="section-label">Средние за период</div>
+      <div class="avg-grid">
+        <div class="avg-card">
+          <div class="avg-label">Энергия</div>
+          <div class="avg-num" id="avg-energy" style="color:var(--energy)">—</div>
+          <div class="avg-sub">из 10</div>
+        </div>
+        <div class="avg-card">
+          <div class="avg-label">Внимание</div>
+          <div class="avg-num" id="avg-focus" style="color:var(--focus)">—</div>
+          <div class="avg-sub">из 10</div>
+        </div>
+        <div class="avg-card">
+          <div class="avg-label">Мотивация</div>
+          <div class="avg-num" id="avg-motiv" style="color:var(--motiv)">—</div>
+          <div class="avg-sub">из 10</div>
+        </div>
+      </div>
+      <div class="section-label">Записи</div>
+      <div class="log-list" id="log-list"></div>
+    </div>
+
+  </div><!-- /scroll-area -->
+
+  <!-- BOTTOM NAV -->
+  <nav id="bottom-nav">
+    <button class="nav-btn active" onclick="showTab('checkin',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+      Ресурсы
+    </button>
+    <button class="nav-btn" onclick="showTab('rpm',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+      RPM
+    </button>
+    <button class="nav-btn" onclick="showTab('activators',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      Активаторы
+    </button>
+    <button class="nav-btn" onclick="showTab('history',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      История
+    </button>
+  </nav>
+</div>
+
+<script>
+// ── Telegram init ──
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+// ── State ──
+const RES = {
+  energy: { accent:'#BA7517', bg:'#FAEEDA', txt:'#633806' },
+  focus:  { accent:'#185FA5', bg:'#E6F1FB', txt:'#042C53' },
+  motiv:  { accent:'#993C1D', bg:'#FAECE7', txt:'#4A1B0C' },
+};
+
+const ACTIVATORS = {
+  energy:[
+    {emoji:'💨', title:'Силовое дыхание', desc:'30 глубоких вдохов + задержка. Метод Уима Хофа',     time:'3 мин'},
+    {emoji:'🏃', title:'Движение',        desc:'Встань — прыжки, приседания, шаг на месте',          time:'2 мин'},
+    {emoji:'💧', title:'Холодная вода',   desc:'Умойся холодной водой — мгновенный заряд',           time:'30 сек'},
+    {emoji:'🏆', title:'Поза победителя', desc:'Встань прямо, руки вверх — 2 минуты',               time:'2 мин'},
+  ],
+  focus:[
+    {emoji:'❓', title:'Один вопрос',     desc:'Что СЕЙЧАС самое важное для моего результата?',      time:'1 мин'},
+    {emoji:'🧹', title:'Очисти стол',     desc:'Убери всё лишнее с поля зрения',                    time:'5 мин'},
+    {emoji:'🍅', title:'Помидор 25 мин',  desc:'Один приоритет, без переключений',                  time:'25 мин'},
+    {emoji:'👁',  title:'Визуализация',   desc:'Закрой глаза — чётко увидь конечный результат',     time:'3 мин'},
+  ],
+  motiv:[
+    {emoji:'❤️', title:'Твоё ЗАЧЕМ',     desc:'Вернись к главной цели — ради чего всё это?',        time:'3 мин'},
+    {emoji:'📢', title:'Инкантация',      desc:'Вслух повторяй мощную утвердительную фразу',         time:'2 мин'},
+    {emoji:'✅', title:'Список побед',    desc:'Запиши 3 своих достижения за последнюю неделю',      time:'3 мин'},
+    {emoji:'🌟', title:'5 лет вперёд',   desc:'Ярко представь свою жизнь после достижения целей',   time:'5 мин'},
+  ],
+};
+
+let levels    = { energy:7, focus:6, motiv:8 };
+let triads    = { phys:6, focus:6, lang:7 };
+let actionCount = 3;
+let history   = loadHistory();
+let chartObj  = null;
+
+// ── Helpers ──
+function loadHistory() {
+  try {
+    const s = localStorage.getItem('rri_history');
+    return s ? JSON.parse(s) : generateDemoHistory();
+  } catch { return generateDemoHistory(); }
+}
+function saveHistory() {
+  try { localStorage.setItem('rri_history', JSON.stringify(history)); } catch {}
+}
+function generateDemoHistory() {
+  const days = ['пн','вт','ср','чт','пт','сб'];
+  return days.map(d => ({
+    day: d,
+    energy:     Math.floor(Math.random()*4)+5,
+    focus:      Math.floor(Math.random()*4)+5,
+    motiv:      Math.floor(Math.random()*4)+5,
+    date: new Date().toLocaleDateString('ru-RU'),
+  }));
+}
+
+function today() {
+  return new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
+}
+function todayShort() {
+  return new Date().toLocaleDateString('ru-RU',{weekday:'short'});
+}
+
+// ── Gauge SVG ──
+function drawGauge(svgId, value, color) {
+  const svg = document.getElementById(svgId);
+  if (!svg) return;
+  const size=76, r=30, cx=38, cy=38;
+  const circ = 2*Math.PI*r;
+  const offset = circ - (value/10)*circ;
+  svg.innerHTML = `
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#e5e7eb" stroke-width="6"/>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="6"
+      stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"
+      stroke-linecap="round" transform="rotate(-90 ${cx} ${cy})"
+      style="transition:stroke-dashoffset .4s ease"/>
+    <text x="${cx}" y="${cy+7}" text-anchor="middle" font-size="18" font-weight="800"
+      fill="${getComputedStyle(document.body).color || '#111'}">${value}</text>`;
+}
+
+function updateGauges() {
+  drawGauge('gauge-energy', levels.energy, '#BA7517');
+  drawGauge('gauge-focus',  levels.focus,  '#185FA5');
+  drawGauge('gauge-motiv',  levels.motiv,  '#993C1D');
+}
+
+// ── Power score ──
+function updatePower() {
+  const p = Math.round((levels.energy + levels.focus + levels.motiv) / 3);
+  const el = document.getElementById('power-num');
+  el.textContent = p;
+  el.style.color = p >= 7 ? '#3B6D11' : p >= 5 ? '#BA7517' : '#A32D2D';
+}
+
+// ── Triad labels ──
+function updateTriadLabels() {
+  document.getElementById('tv-phys').textContent  = triads.phys;
+  document.getElementById('tv-focus').textContent = triads.focus;
+  document.getElementById('tv-lang').textContent  = triads.lang;
+}
+
+// ── Weakest resource ──
+function getWeakest() {
+  const arr = [
+    {k:'energy', v:levels.energy, label:'Энергия', c:RES.energy},
+    {k:'focus',  v:levels.focus,  label:'Внимание', c:RES.focus},
+    {k:'motiv',  v:levels.motiv,  label:'Мотивация', c:RES.motiv},
+  ];
+  return arr.sort((a,b)=>a.v-b.v)[0];
+}
+
+// ── Build activators ──
+function buildActivators() {
+  const w = getWeakest();
+  const banner = document.getElementById('weak-banner');
+  banner.style.background = w.c.bg;
+  banner.style.color = w.c.txt;
+  banner.innerHTML = `💡 Самый слабый ресурс — <strong>${w.label}</strong> (${w.v}/10). Начни с этих активаторов.`;
+
+  ['energy','focus','motiv'].forEach(rk => {
+    const items = ACTIVATORS[rk];
+    const c = RES[rk];
+    const isWeak = w.k === rk;
+    document.getElementById(`badge-${rk}`).textContent = `${levels[rk]}/10`;
+    const grid = document.getElementById(`grid-${rk}`);
+    grid.innerHTML = items.map(item => `
+      <div class="act-card ${isWeak?'highlighted':''}" style="${isWeak?`border-color:${c.accent}55`:``}">
+        <div class="act-emoji">${item.emoji}</div>
+        <div class="act-title">${item.title}</div>
+        <div class="act-desc">${item.desc}</div>
+        <div class="act-time" style="color:${c.accent}">⏱ ${item.time}</div>
+      </div>`).join('');
+  });
+}
+
+// ── RPM actions ──
+function renderActions() {
+  const list = document.getElementById('actions-list');
+  const vals = [];
+  list.querySelectorAll('input').forEach(i => vals.push(i.value));
+  while (vals.length < actionCount) vals.push('');
+
+  list.innerHTML = Array.from({length: actionCount}, (_,idx) => `
+    <div class="action-row">
+      <div class="action-num" style="background:${vals[idx]?'#FAEEDA':'#f3f4f6'};color:${vals[idx]?'#633806':'#9ca3af'}">${idx+1}</div>
+      <input type="text" placeholder="Действие ${idx+1}" value="${vals[idx]||''}"
+        oninput="onActionInput(this,${idx})" style="flex:1">
+    </div>`).join('');
+}
+
+function onActionInput(el, idx) {
+  const num = el.closest('.action-row').querySelector('.action-num');
+  num.style.background = el.value ? '#FAEEDA' : '#f3f4f6';
+  num.style.color = el.value ? '#633806' : '#9ca3af';
+}
+
+function addAction() { actionCount++; renderActions(); }
+
+// ── History chart ──
+function buildChart() {
+  const canvas = document.getElementById('hist-chart');
+  if (!canvas) return;
+
+  // Simple canvas chart
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const W = canvas.offsetWidth, H = canvas.offsetHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.scale(dpr, dpr);
+
+  const pad = { t:16, r:12, b:32, l:28 };
+  const cw = W - pad.l - pad.r;
+  const ch = H - pad.t - pad.b;
+  const n = history.length;
+
+  ctx.clearRect(0,0,W,H);
+
+  const textColor = tg && tg.themeParams && tg.themeParams.text_color ? tg.themeParams.text_color : '#6b7280';
+
+  // Grid
+  ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 0.5;
+  [0,2,4,6,8,10].forEach(v => {
+    const y = pad.t + ch - (v/10)*ch;
+    ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(pad.l+cw,y); ctx.stroke();
+    ctx.fillStyle = textColor; ctx.font = '10px system-ui';
+    ctx.textAlign = 'right';
+    ctx.fillText(v, pad.l-4, y+3);
+  });
+
+  // X labels
+  history.forEach((d,i) => {
+    const x = pad.l + (i/(n-1))*cw;
+    ctx.fillStyle = textColor; ctx.font = '10px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText(d.day, x, H - 4);
+  });
+
+  // Lines
+  const lines = [
+    { key:'energy', color:'#BA7517' },
+    { key:'focus',  color:'#185FA5' },
+    { key:'motiv',  color:'#993C1D' },
+  ];
+  lines.forEach(({key, color}) => {
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    history.forEach((d, i) => {
+      const x = pad.l + (i/(n-1))*cw;
+      const y = pad.t + ch - (d[key]/10)*ch;
+      i === 0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+    // Dots
+    history.forEach((d, i) => {
+      const x = pad.l + (i/(n-1))*cw;
+      const y = pad.t + ch - (d[key]/10)*ch;
+      ctx.beginPath(); ctx.arc(x,y,3.5,0,Math.PI*2);
+      ctx.fillStyle = color; ctx.fill();
+    });
+  });
+}
+
+function updateAverages() {
+  const avg = k => Math.round(history.reduce((s,d)=>s+d[k],0)/history.length);
+  document.getElementById('avg-energy').textContent = avg('energy');
+  document.getElementById('avg-focus').textContent  = avg('focus');
+  document.getElementById('avg-motiv').textContent  = avg('motiv');
+}
+
+function buildLog() {
+  const list = document.getElementById('log-list');
+  const items = [...history].reverse().slice(0,10);
+  list.innerHTML = items.map(d => `
+    <div class="log-row">
+      <div>
+        <div class="log-day">${d.day}</div>
+        <div style="font-size:11px;color:var(--muted)">${d.date||''}</div>
+      </div>
+      <div class="log-scores">
+        <div class="log-score" style="color:var(--energy)">⚡${d.energy}</div>
+        <div class="log-score" style="color:var(--focus)">🎯${d.focus}</div>
+        <div class="log-score" style="color:var(--motiv)">🔥${d.motiv}</div>
+      </div>
+    </div>`).join('');
+}
+
+// ── Save ──
+function saveCheckin() {
+  const entry = { day: todayShort(), date: new Date().toLocaleDateString('ru-RU'), ...levels };
+  history.push(entry);
+  if (history.length > 30) history = history.slice(-30);
+  saveHistory();
+
+  const btn = document.getElementById('save-btn');
+  btn.textContent = '✓ Зафиксировано!';
+  btn.classList.add('saved');
+  if (tg) tg.HapticFeedback && tg.HapticFeedback.notificationOccurred('success');
+  setTimeout(() => {
+    btn.textContent = 'Зафиксировать состояние';
+    btn.classList.remove('saved');
+  }, 2200);
+}
+
+// ── Tab switching ──
+const TABS = ['checkin','rpm','activators','history'];
+function showTab(name, btn) {
+  TABS.forEach(t => {
+    document.getElementById('tab-'+t).classList.toggle('hidden', t!==name);
+  });
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+
+  if (name === 'activators') buildActivators();
+  if (name === 'history') {
+    updateAverages(); buildLog();
+    requestAnimationFrame(() => buildChart());
+  }
+  document.getElementById('scroll-area').scrollTop = 0;
+}
+
+// ── Slider events ──
+function wire(id, key, obj, labelId) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('input', () => {
+    obj[key] = Number(el.value);
+    if (labelId) document.getElementById(labelId).textContent = el.value;
+    if (['energy','focus','motiv'].includes(key)) {
+      updateGauges();
+      updatePower();
+    }
+  });
+}
+
+// ── Init ──
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('today-date').textContent = today();
+
+  wire('sl-energy','energy',levels);
+  wire('sl-focus','focus',levels);
+  wire('sl-motiv','motiv',levels);
+  wire('tr-phys','phys',triads,'tv-phys');
+  wire('tr-focus','focus',triads,'tv-focus');
+  wire('tr-lang','lang',triads,'tv-lang');
+
+  updateGauges();
+  updatePower();
+  renderActions();
+});
+</script>
+</body>
+</html>
